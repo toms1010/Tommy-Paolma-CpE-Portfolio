@@ -59,7 +59,11 @@ export type UiIconName =
   | 'users'
   | 'quote'
   | 'cap'
-  | 'briefcase';
+  | 'briefcase'
+  | 'chip'
+  | 'terminal'
+  | 'shield'
+  | 'code';
 
 export type SocialIconName = 'github' | 'linkedin' | 'facebook' | 'x' | 'mail';
 
@@ -87,6 +91,10 @@ const UI_ICONS: Record<UiIconName, LucideIcon> = {
   quote: Quote,
   cap: GraduationCap,
   briefcase: Briefcase,
+  chip: Microchip,
+  terminal: Terminal,
+  shield: ShieldCheck,
+  code: CodeXml,
 };
 
 const SKILL_ICONS: Record<SkillIcon, LucideIcon> = {

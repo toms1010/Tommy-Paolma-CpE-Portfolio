@@ -1,16 +1,16 @@
 import { SOCIAL_LINKS } from '../data/portfolio';
 import { SocialGlyph, UiIcon } from './icons';
+import { Link } from 'react-router-dom';
 
-const FOOTER_LINKS = [
-  { label: 'Home', href: '#home' },
-  { label: 'About', href: '#about' },
-  { label: 'Computer Engineering', href: '#computer-engineering' },
-  { label: 'Projects', href: '#projects' },
-  { label: 'Skills', href: '#skills' },
-  { label: 'Experience', href: '#experience' },
-  { label: 'Education', href: '#education' },
-  { label: 'Certifications', href: '#certifications' },
-  { label: 'Contact', href: '#contact' },
+const FOOTER_LINKS: { label: string; href: string }[] = [
+  { label: 'Home', href: '/' },
+  { label: 'About', href: '/about' },
+  { label: 'Projects', href: '/projects' },
+  { label: 'Skills', href: '/skills' },
+  { label: 'Experience', href: '/experience' },
+  { label: 'Achievements', href: '/achievements' },
+  { label: 'Education', href: '/education' },
+  { label: 'Contact', href: '/contact' },
 ] as const;
 
 export function Footer(): React.JSX.Element {
@@ -18,29 +18,26 @@ export function Footer(): React.JSX.Element {
   return (
     <footer className="mt-16 border-t border-line py-8 text-center print:hidden">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        {/* Availability message */}
         <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-4 py-1.5 text-sm font-semibold text-accent mx-auto">
           Open to OJT opportunities, internships, and technical collaborations
         </p>
 
-        {/* Quick navigation */}
         <nav aria-label="Footer navigation" className="mb-6">
           <ul className="flex flex-wrap justify-center gap-4 sm:gap-6 text-sm">
             {FOOTER_LINKS.map((link) => (
               <li key={link.href}>
-                <a
-                  href={link.href}
-                  aria-label={`Go to ${link.label} section`}
+                <Link
+                  to={link.href}
+                  aria-label={`Go to ${link.label} page`}
                   className="text-muted hover:text-accent transition-colors"
                 >
                   {link.label}
-                </a>
+                </Link>
               </li>
             ))}
           </ul>
         </nav>
 
-        {/* Social links */}
         <div className="mb-6 flex justify-center gap-3">
           {SOCIAL_LINKS.map((s) => (
             <a
@@ -60,12 +57,9 @@ export function Footer(): React.JSX.Element {
           <p className="text-sm text-muted">
             © {year} Tommy Paolma · Computer Engineering Student
           </p>
-          <p className="text-sm text-muted">
-            Built with React, TypeScript, and Tailwind CSS
-          </p>
+          <p className="text-sm text-muted">Built with React, TypeScript, and Tailwind CSS</p>
         </div>
 
-        {/* Back to top */}
         <button
           type="button"
           aria-label="Back to top"

@@ -25,7 +25,7 @@ export default defineConfig({
   },
 
   webServer: {
-    command: 'npm run preview -- --host 127.0.0.1 --port 4173',
+    command: 'node preview-server.mjs',
     url: `http://127.0.0.1:4173${APP_PATH}`,
     reuseExistingServer: true,
     timeout: 120000,

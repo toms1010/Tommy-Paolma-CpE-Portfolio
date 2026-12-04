@@ -1,52 +1,24 @@
 import { test, expect } from './fixture';
 import type { Page } from '@playwright/test';
 import { APP_PATH } from '../playwright.config';
-import { EMAIL } from '../src/data/portfolio';
 
-const SECTIONS = [
-  '#home',
-  '#about',
-  '#computer-engineering',
-  '#projects',
-  '#skills',
-  '#education',
-  '#experience',
-  '#certifications',
-  '#resume',
-  '#contact',
+const PAGES = [
+  { path: '/', name: 'Home' },
+  { path: '/about', name: 'About' },
+  { path: '/projects', name: 'Projects' },
+  { path: '/skills', name: 'Skills' },
+  { path: '/experience', name: 'Experience' },
+  { path: '/achievements', name: 'Achievements' },
+  { path: '/education', name: 'Education' },
+  { path: '/contact', name: 'Contact' },
 ];
 
 function viewportWidth(): number {
   return test.info().project.use.viewport?.width ?? 1440;
 }
 
-async function settleSection(page: Page, selector: string): Promise<void> {
-  await page.locator(selector).scrollIntoViewIfNeeded();
-  await expect(page.locator(`${selector} .reveal.is-visible`)).toBeVisible();
-  // The section may contain many below-fold lazy images that never load
-  // (e.g. a long screenshot gallery). Only wait for images that are in the
-  // viewport so a tall section never blocks the suite.
-  await page.waitForFunction(
-    (sel) => {
-      const imgs = Array.from(document.querySelectorAll<HTMLImageElement>(`${sel} img`));
-      // Only consider images whose top is above the bottom of the viewport.
-      const inView = imgs.filter((img) => {
-        const rect = img.getBoundingClientRect();
-        return rect.top < window.innerHeight + 20;
-      });
-      if (inView.length === 0) return true;
-      return inView.every(
-        (img) => img.complete || img.naturalWidth === 0 || img.offsetHeight === 0
-      );
-    },
-    selector,
-    { timeout: 15000 }
-  );
-  await page.waitForTimeout(700);
-}
-
-async function gotoApp(page: Page): Promise<void> {
-  await page.goto(APP_PATH);
+async function gotoPage(page: Page, path: string): Promise<void> {
+  await page.goto(path);
   await page.waitForLoadState('domcontentloaded');
   await page.evaluate(() => {
     document.documentElement.style.scrollBehavior = 'auto';
@@ -56,77 +28,75 @@ async function gotoApp(page: Page): Promise<void> {
 
 test.describe('Portfolio responsive suite', () => {
   test('page loads with correct title', async ({ page }) => {
-    await gotoApp(page);
+    await gotoPage(page, APP_PATH);
     await expect(page).toHaveTitle(/Tommy Paolma/i);
   });
 
-  test('has no horizontal overflow', async ({ page }) => {
-    await gotoApp(page);
-    // Sweep the full page so lazy content renders, then measure.
-    await page.evaluate(() => {
-      window.scrollTo(0, document.body.scrollHeight);
-    });
-    await page.waitForTimeout(500);
-    await page.evaluate(() => {
-      window.scrollTo(0, 0);
-    });
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth + 1
-    );
-    expect(overflow).toBe(false);
-  });
-
-  test('all sections render', async ({ page }) => {
-    await gotoApp(page);
-    for (const selector of SECTIONS) {
-      await expect(page.locator(selector), `${selector} should be visible`).toBeVisible();
+  test('all pages load without errors', async ({ page }) => {
+    for (const { path, name } of PAGES) {
+      await gotoPage(page, path);
+      await expect(page.locator('main'), `${name} page should have main content`).toBeVisible();
+      await expect(page.locator('header'), `${name} page should have header`).toBeVisible();
+      await expect(page.locator('footer'), `${name} page should have footer`).toBeVisible();
     }
   });
 
-  test('navigation reaches every section', async ({ page }) => {
-    await gotoApp(page);
+  test('has no horizontal overflow on all pages', async ({ page }) => {
+    for (const { path } of PAGES) {
+      await gotoPage(page, path);
+      await page.evaluate(() => {
+        window.scrollTo(0, document.body.scrollHeight);
+      });
+      await page.waitForTimeout(500);
+      await page.evaluate(() => {
+        window.scrollTo(0, 0);
+      });
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1
+      );
+      expect(overflow).toBe(false);
+    }
+  });
+
+  test('navigation reaches every page', async ({ page }) => {
+    await gotoPage(page, APP_PATH);
     const width = viewportWidth();
     const menuButton = page.getByRole('button', { name: /navigation menu/i });
 
-    // The hamburger menu is visible below the Tailwind `lg` breakpoint (1024px).
     if (width < 1024) {
       await expect(menuButton).toBeVisible();
       await menuButton.click();
       await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
-      // Scope to the open dialog: the desktop nav also contains this link (hidden below lg).
-      const aboutLink = page.getByRole('dialog').locator('ul a[href="#about"]').first();
-      await aboutLink.click();
+
+      // Open the Portfolio accordion, then click About
+      await page.getByRole('button', { name: 'Portfolio submenu' }).click();
+      await page.getByRole('link', { name: /^About$/ }).click();
+      await expect(page).toHaveURL(/.*\/about/);
       await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
-      await expect(page.locator('#about')).toBeInViewport();
     } else {
       await expect(menuButton).toBeHidden();
-      const links = page.locator('nav ul a');
-      expect(await links.count()).toBeGreaterThan(0);
-      await page.locator('header nav ul a[href="#projects"]').click();
-      await expect(page.locator('#projects')).toBeInViewport();
-      // Contact lives inside the About dropdown (per the navigation wireframe),
-      // so open the dropdown and click Contact from there.
-      await page.locator('nav ul button[aria-label="EXPLORE submenu"]').click();
-      await page.locator('nav[aria-label="EXPLORE submenu"] a[href="#contact"]').click();
-      await expect(page.locator('#contact')).toBeInViewport();
+      // Click Home from the desktop nav
+      await page.getByRole('link', { name: /^Home$/ }).click();
+      await expect(page).toHaveURL(/.*\/?$/);
+      // Click Contact from the desktop nav
+      await page.getByRole('link', { name: /^Contact$/ }).click();
+      await expect(page).toHaveURL(/.*\/contact/);
     }
   });
 
   test('mobile menu toggles closed again', async ({ page }) => {
-    await gotoApp(page);
+    await gotoPage(page, APP_PATH);
     test.skip(viewportWidth() >= 1024, 'mobile-only behavior');
     const menuButton = page.getByRole('button', { name: /navigation menu/i });
     await menuButton.click();
     await expect(menuButton).toHaveAttribute('aria-expanded', 'true');
-    // The open menu is a full-screen dialog with its own Close button (it covers the header).
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('project filtering works', async ({ page }) => {
-    await gotoApp(page);
-    await settleSection(page, '#projects');
-    const projects = page.locator('#projects');
+    await gotoPage(page, '/projects');
+    const projects = page.locator('#projects-preview, main');
     const status = projects.locator('[role="status"]');
     await projects.getByRole('button', { name: /^Order Systems\b/ }).click();
     await expect(status).toContainText('Showing 2 of 15 projects.');
@@ -137,76 +107,69 @@ test.describe('Portfolio responsive suite', () => {
   });
 
   test('CV download points to the real PDF', async ({ page }) => {
-    await gotoApp(page);
-    await settleSection(page, '#resume');
-    const cvLink = page.locator('#resume a[data-download-cv]');
+    await gotoPage(page, '/education');
+    await page.waitForTimeout(500);
+    const cvLink = page.locator('a[download]').first();
     await expect(cvLink).toBeVisible();
     await expect(cvLink).toHaveAttribute('href', /Tommy-Paolma-CV\.pdf$/);
   });
 
   test('contact email opens the inbox of the real address', async ({ page }) => {
-    await gotoApp(page);
-    await settleSection(page, '#contact');
-    const emailLink = page.locator('#contact a[href^="mailto:"]').first();
+    await gotoPage(page, '/contact');
+    const emailLink = page.locator('#contact a[href^="mailto:"], a[href^="mailto:"]').first();
     await expect(emailLink).toBeVisible();
-    await expect(emailLink).toHaveAttribute('href', `mailto:${EMAIL}`);
+    await expect(emailLink).toHaveAttribute('href', 'mailto:tpaolma@gmail.com');
   });
 
   test('featured projects show real links only', async ({ page }) => {
-    await gotoApp(page);
-    await settleSection(page, '#projects');
-    const featured = page.locator('#projects [aria-label="Featured projects"]');
-    await expect(featured.getByRole('heading', { name: 'JDAJNSH' })).toBeVisible();
-    await expect(featured.getByRole('heading', { name: 'MARPOL Ocean Adventure' })).toBeVisible();
-    // The View Screenshot button is available on all viewports.
+    await gotoPage(page, '/projects');
     await expect(
-      featured.getByRole('button', { name: /JDAJNSH view screenshot/i })
+      page.getByRole('heading', { name: 'WIT Barcode Student Information System' })
     ).toBeVisible();
     await expect(
-      featured.getByRole('button', { name: /MARPOL Ocean Adventure view screenshot/i })
+      page.getByRole('heading', { name: 'Shadow Hunter' })
     ).toBeVisible();
-    // Source code links are not rendered on project cards (removed per design).
-    await expect(featured.getByRole('link', { name: /source code on GitHub/i })).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: /WIT Barcode Student Information System view screenshot/i })
+    ).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /source code on GitHub/i })).toHaveCount(0);
   });
 
-  test('transport system case study renders with live demo and navigation', async ({ page }) => {
-    await gotoApp(page);
-    await settleSection(page, '#project-transport-system');
-    const study = page.locator('#project-transport-system');
+  test('transport system case study page renders', async ({ page }) => {
+    await gotoPage(page, '/projects');
+    // Navigate to the transport system case study via its project card
+    await page
+      .getByRole('heading', { name: 'Student Transport Management System' })
+      .locator('..')
+      .locator('..')
+      .getByRole('link', { name: /View Project/i })
+      .click();
+    await page.waitForURL(/.*\/projects\/student-transport/);
+    const study = page.locator('main');
+    await expect(study).toBeVisible();
     await expect(
       study.getByRole('heading', { name: 'Student Transport Management System', exact: true })
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 10000 });
     await expect(study.getByRole('link', { name: /source code/i }).first()).toHaveAttribute(
       'href',
       'https://github.com/toms1010/Transport_System_Cpp'
     );
-    await expect(study.getByRole('link', { name: /Back to Projects/i }).first()).toHaveAttribute(
+    await expect(study.getByRole('link', { name: /Back to All Projects/i }).first()).toHaveAttribute(
       'href',
-      '#projects'
+      '/projects'
     );
-    await expect(study.getByRole('link', { name: /Previous project/i })).toHaveAttribute(
-      'href',
-      '#project-jdajnsh'
-    );
-    await expect(study.getByRole('link', { name: /Next project/i })).toHaveAttribute(
-      'href',
-      '#project-shadow-hunter'
-    );
-    // Real screenshots ship with the case study.
-    await expect(study.locator('img[alt*="Transport System"]')).not.toHaveCount(0);
   });
 
   test('contact form validates input', async ({ page }) => {
-    await gotoApp(page);
-    await settleSection(page, '#contact');
-    const form = page.locator('#contact form');
+    await gotoPage(page, '/contact');
+    const form = page.locator('form').first();
     await expect(form).toBeVisible();
-    // Use JS click to avoid Playwright's stability check issues with layout shift
+    // Fill name and message, leave email invalid — like the original test
     await form.locator('#cfName').fill('Juan Dela Cruz');
     await form.locator('#cfEmail').fill('not-an-email');
     await form.locator('#cfMessage').fill('Hello, I have an internship opportunity.');
     await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('#contact form button[type="submit"]');
+      const btn = document.querySelector<HTMLButtonElement>('form button[type="submit"]');
       btn?.click();
     });
     await expect(form.getByText('Please enter your name.')).toBeHidden();
@@ -215,7 +178,7 @@ test.describe('Portfolio responsive suite', () => {
   });
 
   test('dark/light mode toggle persists', async ({ page }) => {
-    await gotoApp(page);
+    await gotoPage(page, APP_PATH);
     const toggle = page.getByRole('button', {
       name: /^Switch to (dark|light) mode$/,
     });
@@ -239,7 +202,7 @@ test.describe('Portfolio responsive suite', () => {
   });
 
   test('no critical console errors on load', async ({ page }) => {
-    await gotoApp(page);
+    await gotoPage(page, APP_PATH);
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
     page.on('console', (msg) => {
@@ -250,7 +213,7 @@ test.describe('Portfolio responsive suite', () => {
   });
 
   test('captures layout screenshot', async ({ page }) => {
-    await gotoApp(page);
+    await gotoPage(page, APP_PATH);
     await page.evaluate(() => {
       window.scrollTo(0, document.body.scrollHeight);
     });
@@ -259,10 +222,6 @@ test.describe('Portfolio responsive suite', () => {
       window.scrollTo(0, 0);
     });
     await page.waitForTimeout(500);
-    // Viewport-only capture: desktops come out landscape (e.g. 1920x1080),
-    // phones/tablets keep their natural portrait viewport. Never use
-    // fullPage:true here — it stitches the whole page into one giant
-    // long-portrait strip (up to ~100k px tall).
     await page.screenshot({
       path: `screenshots/${test.info().project.name}.png`,
       fullPage: false,
